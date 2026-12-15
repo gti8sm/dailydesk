@@ -16,11 +16,10 @@
         <p>
             <strong>SmallWebConcept</strong><br>
             [Forme juridique : auto-entrepreneur]<br>
-            [SIRET : À REMPLIR]<br>
-            [Adresse : À REMPLIR]<br>
+            [SIRET : 80012473700027]<br>
+            [Adresse : 2 Place de la République 33570 LUSSAC]<br>
             Email : contact@smallwebconcept.fr<br>
             Site web : <a href="https://smallwebconcept.fr" class="text-blue-600 hover:text-blue-800">www.smallwebconcept.fr</a><br>
-            [Téléphone : À REMPLIR]
         </p>
 
         <h2 class="text-xl font-semibold text-gray-900 mt-8">2. Directeur de la publication</h2>

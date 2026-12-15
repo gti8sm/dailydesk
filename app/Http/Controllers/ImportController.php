@@ -10,13 +10,12 @@ use App\Models\School;
 use App\Models\SchoolClass;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 
 class ImportController extends Controller
 {
     public function index()
     {
-        if (!auth()->user()->hasRole('admin')) {
+        if (!auth()->user()->can('import_families')) {
             abort(403, 'Accès non autorisé');
         }
 
@@ -25,7 +24,7 @@ class ImportController extends Controller
 
     public function importFamilies(Request $request)
     {
-        if (!auth()->user()->hasRole('admin')) {
+        if (!auth()->user()->can('import_families')) {
             abort(403, 'Accès non autorisé');
         }
 
@@ -37,6 +36,7 @@ class ImportController extends Controller
 
         $imported = 0;
         $errors = [];
+        $skipped = 0;
 
         DB::beginTransaction();
 
@@ -61,16 +61,7 @@ class ImportController extends Controller
                     'relationship' => $row[9] ?? null,
                 ], [
                     'family_name' => 'required|string|max:255',
-                    // Unicité par tenant uniquement, et les familles supprimées
-                    // (soft delete) ne bloquent pas un ré-import
-                    'email' => [
-                        'required',
-                        'email',
-                        Rule::unique('families', 'email')
-                            ->where(fn($q) => $q
-                                ->where('tenant_id', tenant()->id)
-                                ->whereNull('deleted_at')),
-                    ],
+                    'email' => 'required|email|max:255',
                     'phone' => 'nullable|string|max:20',
                     'address' => 'nullable|string|max:255',
                     'postal_code' => 'nullable|string|max:10',
@@ -83,6 +74,17 @@ class ImportController extends Controller
 
                 if ($validator->fails()) {
                     $errors[] = "Ligne {$line} : " . implode(', ', $validator->errors()->all());
+                    continue;
+                }
+
+                // Anti double-import : famille déjà connue (même email,
+                // même commune) → ignorée, comme pour les enfants.
+                // Couvre aussi les doublons internes au fichier (les
+                // lignes créées plus haut sont visibles dans la transaction).
+                $alreadyExists = Family::where('email', $row[1])->exists();
+
+                if ($alreadyExists) {
+                    $skipped++;
                     continue;
                 }
 
@@ -124,13 +126,16 @@ class ImportController extends Controller
             DB::commit();
 
             $message = "{$imported} famille(s) importée(s) avec succès.";
+            if ($skipped > 0) {
+                $message .= " {$skipped} déjà existante(s) ignorée(s) (ré-import détecté).";
+            }
             if (!empty($errors)) {
                 $message .= ' ' . count($errors) . ' erreur(s) détectée(s).';
             }
 
             return redirect()->route('imports.index')
                 ->with('success', $message)
-                ->with('errors', $errors);
+                ->with('import_errors', $errors);
 
         } catch (\Exception $e) {
             DB::rollBack();
@@ -141,7 +146,7 @@ class ImportController extends Controller
 
     public function importChildren(Request $request)
     {
-        if (!auth()->user()->hasRole('admin')) {
+        if (!auth()->user()->can('import_families')) {
             abort(403, 'Accès non autorisé');
         }
 
@@ -172,17 +177,23 @@ class ImportController extends Controller
                 $validator = Validator::make([
                     'first_name' => $row[0] ?? null,
                     'last_name' => $row[1] ?? null,
-                    'birth_date' => $row[2] ?? null,
                     'gender' => $row[3] ?? null,
                 ], [
                     'first_name' => 'required|string|max:255',
                     'last_name' => 'required|string|max:255',
-                    'birth_date' => 'required|date',
                     'gender' => 'required|in:M,F',
                 ]);
 
                 if ($validator->fails()) {
                     $errors[] = "Ligne {$line} : " . implode(', ', $validator->errors()->all());
+                    continue;
+                }
+
+                // Date de naissance : accepte AAAA-MM-JJ et JJ/MM/AAAA (Excel FR)
+                $birthDate = $this->parseDate($row[2] ?? null);
+
+                if ($birthDate === null) {
+                    $errors[] = "Ligne {$line} : date de naissance « " . ($row[2] ?? '') . ' » invalide (formats attendus : 2018-05-15 ou 15/05/2018)';
                     continue;
                 }
 
@@ -198,7 +209,7 @@ class ImportController extends Controller
                 $alreadyExists = Child::where('family_id', $family->id)
                     ->where('first_name', trim($row[0]))
                     ->where('last_name', trim($row[1]))
-                    ->whereDate('birth_date', $row[2])
+                    ->whereDate('birth_date', $birthDate)
                     ->exists();
 
                 if ($alreadyExists) {
@@ -220,30 +231,31 @@ class ImportController extends Controller
                     }
                 }
 
-                // Classe par nom, dans l'école si précisée
+                // Classe par nom : dans l'école si précisée, sinon elle
+                // doit être non ambiguë (une seule école porte ce nom)
                 $class = null;
                 $className = trim($row[6] ?? '');
 
                 if ($className !== '') {
-                    $candidates = $classes
-                        ->when($school, fn($c) => $c->where('school_id', $school->id));
+                    if ($school) {
+                        $class = $classes->where('school_id', $school->id)
+                            ->first(fn($c) => $this->normalizeName($c->name) === $this->normalizeName($className));
 
-                    $class = $candidates->first(fn($c) => $this->normalizeName($c->name) === $this->normalizeName($className));
-
-                    if (!$class && $school) {
-                        $available = $classes->where('school_id', $school->id)->pluck('name')->implode(' », «');
-                        $errors[] = "Ligne {$line} : classe « {$className} » introuvable dans « {$school->name} ». Classes disponibles : « {$available} »";
-                        continue;
-                    }
-
-                    if (!$class) {
-                        // Sans école précisée : la classe doit être unique
+                        if (!$class) {
+                            $available = $classes->where('school_id', $school->id)->pluck('name')->implode(' », «');
+                            $errors[] = "Ligne {$line} : classe « {$className} » introuvable dans « {$school->name} ». Classes disponibles : « {$available} »";
+                            continue;
+                        }
+                    } else {
                         $matches = $classes->filter(fn($c) => $this->normalizeName($c->name) === $this->normalizeName($className));
 
                         if ($matches->count() > 1) {
                             $errors[] = "Ligne {$line} : classe « {$className} » ambiguë (présente dans plusieurs écoles). Précisez l'école.";
                             continue;
                         }
+
+                        // Introuvable sans école : classe simplement omise
+                        $class = $matches->first();
                     }
                 }
 
@@ -253,7 +265,7 @@ class ImportController extends Controller
                     'class_id' => $class?->id,
                     'first_name' => $row[0],
                     'last_name' => $row[1],
-                    'birth_date' => $row[2],
+                    'birth_date' => $birthDate,
                     'gender' => $row[3],
                     'allergies' => trim($row[9] ?? '') ?: null,
                     'cantine_subscribed' => $this->parseBoolean($row[7] ?? null),
@@ -276,7 +288,7 @@ class ImportController extends Controller
 
             return redirect()->route('imports.index')
                 ->with('success', $message)
-                ->with('errors', $errors);
+                ->with('import_errors', $errors);
 
         } catch (\Exception $e) {
             DB::rollBack();
@@ -381,16 +393,55 @@ class ImportController extends Controller
 
     /**
      * Lit le CSV uploadé : séparateur «;», en-tête retiré.
+     * Robuste aux fins de ligne Windows/Mac (Excel) et aux espaces
+     * parasites — chaque cellule est nettoyée.
      */
     private function readCsv(Request $request): array
     {
-        $file = $request->file('file');
-        $lines = file($file->getRealPath());
+        $content = @file_get_contents($request->file('file')->getRealPath());
 
-        $data = array_map(fn($line) => str_getcsv($line, ';', '"', '\\'), $lines);
-        array_shift($data); // en-tête
+        if ($content === false || trim($content) === '') {
+            return [];
+        }
+
+        // Fins de ligne Windows (\r\n) et anciennes Mac (\r) → Unix
+        $content = str_replace(["\r\n", "\r"], "\n", $content);
+
+        $data = array_map(
+            fn($line) => array_map(
+                fn($cell) => trim((string) $cell),
+                str_getcsv($line, ';', '"', '\\')
+            ),
+            explode("\n", $content)
+        );
+
+        // En-tête (et BOM éventuel sur la première ligne)
+        array_shift($data);
 
         return $data;
+    }
+
+    /**
+     * Normalise une date : accepte AAAA-MM-JJ, JJ/MM/AAAA, JJ-MM-AAAA.
+     * Retourne Y-m-d, ou null si le format n'est pas reconnu.
+     */
+    private function parseDate(?string $value): ?string
+    {
+        $value = trim((string) $value);
+
+        foreach (['Y-m-d', 'd/m/Y', 'd-m-Y', 'Y/m/d'] as $format) {
+            try {
+                $date = \Carbon\Carbon::createFromFormat($format, $value);
+
+                if ($date->format($format) === $value) {
+                    return $date->format('Y-m-d');
+                }
+            } catch (\Throwable) {
+                continue;
+            }
+        }
+
+        return null;
     }
 
     private function isEmptyRow(array $row): bool

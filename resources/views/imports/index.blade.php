@@ -30,14 +30,14 @@
     </div>
     @endif
 
-    @if(session('errors') && count(session('errors')) > 0)
+    @if(session('import_errors') && count(session('import_errors')) > 0)
     <div class="mb-6 bg-orange-50 border-l-4 border-orange-500 p-4 rounded">
         <div class="flex">
             <i class="fas fa-exclamation-triangle text-orange-500 mt-0.5 mr-3"></i>
             <div class="flex-1">
                 <p class="text-orange-900 font-medium mb-2">Erreurs détectées :</p>
                 <ul class="list-disc list-inside text-sm text-orange-800 space-y-1">
-                    @foreach(session('errors') as $error)
+                    @foreach(session('import_errors') as $error)
                     <li>{{ $error }}</li>
                     @endforeach
                 </ul>

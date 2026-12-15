@@ -18,7 +18,8 @@
         <p>
             <strong>SmallWebConcept</strong><br>
             Email : contact@smallwebconcept.fr<br>
-            [Adresse : À REMPLIR]
+            [SIRET : 80012473700027]<br>
+            [Adresse : 2 Place de la République 33570 LUSSAC]<br>
         </p>
 
         <h2 class="text-xl font-semibold text-gray-900 mt-8">2. Données collectées</h2>
