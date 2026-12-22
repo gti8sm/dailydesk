@@ -351,7 +351,7 @@ function alphabeticalSearch() {
                 window.location.reload();
             } catch (error) {
                 console.error('Erreur:', error);
-                alert('Erreur lors de l\'enregistrement: ' + (error.message || 'Erreur inconnue'));
+                window.alertAxiosError(error, 'l\'enregistrement de l\'arrivée');
             }
         },
         
@@ -371,7 +371,7 @@ function alphabeticalSearch() {
                 alert(response.data.message || 'Départ enregistré');
                 window.location.reload();
             } catch (error) {
-                alert('Erreur lors de l\'enregistrement');
+                window.alertAxiosError(error, 'l\'enregistrement du départ');
             }
         }
     }
@@ -387,7 +387,7 @@ async function deleteGarderiePresence(presenceId) {
         await window.axios.delete(`{{ route('garderie.presences.destroy', ['__PRESENCE_ID__']) }}`.replace('__PRESENCE_ID__', presenceId));
         window.location.reload();
     } catch (error) {
-        alert('Erreur lors de la suppression');
+        window.alertAxiosError(error, 'la suppression');
     }
 }
 
@@ -405,7 +405,7 @@ async function editGarderieTime(presenceId, field, currentTime) {
         });
         window.location.reload();
     } catch (error) {
-        alert('Erreur lors de la modification');
+        window.alertAxiosError(error, 'la modification');
     }
 }
 </script>

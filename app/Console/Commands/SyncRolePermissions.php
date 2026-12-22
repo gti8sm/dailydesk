@@ -46,6 +46,9 @@ class SyncRolePermissions extends Command
             'cantine' => [
                 'view_dashboard',
                 'view_cantine',
+                'record_cantine_presence',
+                'create_cantine_event',
+                'view_cantine_events',
                 'manage_cantine_menus',
                 'view_cantine_menus',
             ],

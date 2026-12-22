@@ -29,6 +29,7 @@
         @php
             $tabs = [
                 'all' => 'Tous',
+                'pending' => 'À valider',
                 'active' => 'Actifs',
                 'prospect' => 'Prospects',
                 'suspended' => 'Suspendus',
@@ -75,14 +76,18 @@
                         @php
                             $statusColors = [
                                 'active' => 'bg-green-100 text-green-700',
+                                'pending' => 'bg-orange-100 text-orange-700',
                                 'suspended' => 'bg-red-100 text-red-700',
                                 'prospect' => 'bg-yellow-100 text-yellow-700',
+                                'rejected' => 'bg-gray-100 text-gray-500',
                                 'cancelled' => 'bg-gray-100 text-gray-500',
                             ];
                             $statusLabels = [
                                 'active' => 'Actif',
+                                'pending' => 'À valider',
                                 'suspended' => 'Suspendu',
                                 'prospect' => 'Prospect',
+                                'rejected' => 'Rejeté',
                                 'cancelled' => 'Annulé',
                             ];
                             $status = $tenant->status;
@@ -92,6 +97,22 @@
                         </span>
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                        @if($tenant->status === 'pending')
+                        <form action="{{ route('central.tenants.validate-demo', $tenant) }}" method="POST" class="inline"
+                              onsubmit="return confirm('Valider la demande de « {{ $tenant->name }} » ? Le prospect recevra son lien de connexion et l\'essai de 30 jours démarrera.')">
+                            @csrf
+                            <button type="submit" class="text-green-600 hover:text-green-800 mr-3" title="Valider la demande">
+                                <i class="fas fa-check-circle"></i>
+                            </button>
+                        </form>
+                        <form action="{{ route('central.tenants.reject-demo', $tenant) }}" method="POST" class="inline"
+                              onsubmit="return confirm('Rejeter la demande de « {{ $tenant->name }} » ? Le compte restera enregistré mais inaccessible.')">
+                            @csrf
+                            <button type="submit" class="text-red-500 hover:text-red-700 mr-3" title="Rejeter la demande">
+                                <i class="fas fa-times-circle"></i>
+                            </button>
+                        </form>
+                        @endif
                         <a href="{{ route('central.tenants.show', $tenant) }}" class="text-blue-600 hover:text-blue-900 mr-3">
                             <i class="fas fa-eye"></i>
                         </a>

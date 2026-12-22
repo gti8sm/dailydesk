@@ -147,6 +147,8 @@ Route::middleware(['auth', 'super.admin'])->prefix('central')->name('central.')-
     Route::post('exports/cantine', [CentralExportController::class, 'exportCantine'])->name('exports.cantine');
 
     Route::post('tenants/{tenant}/toggle-status', [TenantController::class, 'toggleStatus'])->name('tenants.toggle-status');
+    Route::post('tenants/{tenant}/validate-demo', [TenantController::class, 'validateDemo'])->name('tenants.validate-demo');
+    Route::post('tenants/{tenant}/reject-demo', [TenantController::class, 'rejectDemo'])->name('tenants.reject-demo');
     Route::resource('tenants', TenantController::class);
 
     Route::resource('intercommunalities', \App\Http\Controllers\Central\IntercommunalityController::class);

@@ -30,7 +30,11 @@ class InitializeTenancyBySlug
         }
 
         if (!in_array($tenant->status, ['active', 'prospect'])) {
-            abort(403, 'Ce compte est suspendu. Contactez le support.');
+            $messages = [
+                'pending' => "Ce compte est en attente de validation par notre équipe — vous serez contacté très prochainement.",
+                'rejected' => "Cette demande n'a pas été validée. Contactez le support pour plus d'informations.",
+            ];
+            abort(403, $messages[$tenant->status] ?? 'Ce compte est suspendu. Contactez le support.');
         }
 
         tenancy()->initialize($tenant);

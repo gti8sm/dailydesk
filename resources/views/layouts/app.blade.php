@@ -828,46 +828,95 @@
     <script>
         (function() {
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-            
-            window.axios = {
-                post: (url, data) => {
-                    return fetch(url, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': csrfToken,
-                            'Accept': 'application/json',
-                        },
-                        body: JSON.stringify(data)
-                    }).then(res => res.json().then(json => ({ data: json, status: res.status })));
-                },
-                get: (url) => {
-                    return fetch(url, {
-                        headers: {
-                            'Accept': 'application/json',
-                        }
-                    }).then(res => res.json().then(json => ({ data: json, status: res.status })));
-                },
-                delete: (url) => {
-                    return fetch(url, {
-                        method: 'DELETE',
-                        headers: {
-                            'X-CSRF-TOKEN': csrfToken,
-                            'Accept': 'application/json',
-                        }
-                    }).then(res => res.json().then(json => ({ data: json, status: res.status })));
-                },
-                patch: (url, data) => {
-                    return fetch(url, {
-                        method: 'PATCH',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': csrfToken,
-                            'Accept': 'application/json',
-                        },
-                        body: JSON.stringify(data)
-                    }).then(res => res.json().then(json => ({ data: json, status: res.status })));
+
+            /**
+             * Requête JSON commune : rejette en cas d'erreur HTTP ou de
+             * réponse non-JSON (session expirée → redirection vers le
+             * login en HTML), avec le statut porté par l'erreur.
+             */
+            async function request(method, url, data = null) {
+                const options = {
+                    method,
+                    headers: { 'Accept': 'application/json' },
+                };
+
+                if (data !== null || method === 'POST' || method === 'PATCH') {
+                    options.headers['Content-Type'] = 'application/json';
+                    options.headers['X-CSRF-TOKEN'] = csrfToken;
+                    options.body = JSON.stringify(data ?? {});
+                } else if (method !== 'GET') {
+                    options.headers['X-CSRF-TOKEN'] = csrfToken;
                 }
+
+                let res;
+
+                try {
+                    res = await fetch(url, options);
+                } catch (networkError) {
+                    const err = new Error('Réseau indisponible');
+                    err.status = 0;
+                    throw err;
+                }
+
+                // Session expirée : le middleware auth a redirigé vers
+                // le login (HTML) — on renvoie proprement à la connexion
+                if (res.redirected && /\/login($|\?)/.test(res.url)) {
+                    window.location.href = res.url;
+                    const err = new Error('Session expirée');
+                    err.status = 401;
+                    throw err;
+                }
+
+                let json = null;
+
+                try {
+                    json = await res.json();
+                } catch (parseError) {
+                    const err = new Error('Réponse inattendue du serveur');
+                    err.status = res.status;
+                    throw err;
+                }
+
+                if (!res.ok || json?.success === false) {
+                    const err = new Error(json?.message || 'Erreur lors de l\'opération');
+                    err.status = res.status;
+                    err.payload = json;
+                    throw err;
+                }
+
+                return { data: json, status: res.status };
+            }
+
+            window.axios = {
+                post: (url, data) => request('POST', url, data),
+                get: (url) => request('GET', url),
+                delete: (url) => request('DELETE', url),
+                patch: (url, data) => request('PATCH', url, data),
+            };
+
+            /**
+             * Alerte utilisateur cohérente pour toute erreur axios :
+             * session expirée (401/419), droits (403), autre (code + message).
+             */
+            window.alertAxiosError = function(error, context) {
+                if (error?.status === 401) {
+                    return; // session expirée : redirection auto vers le login
+                }
+
+                if (error?.status === 419) {
+                    alert('Votre session a expiré (page ouverte trop longtemps). Elle va être rechargée.');
+                    window.location.reload();
+                    return;
+                }
+
+                if (error?.status === 403) {
+                    alert('Vous n\'avez pas les droits pour cette action. Contactez l\'administrateur de la mairie.');
+                    return;
+                }
+
+                alert('Erreur lors de ' + (context || 'l\'opération')
+                    + (error?.status ? ' (code ' + error.status + ')' : '')
+                    + (error?.message ? ' :\n' + error.message : ''));
             };
         })();
     </script>

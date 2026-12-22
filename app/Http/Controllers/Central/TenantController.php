@@ -30,6 +30,7 @@ class TenantController extends Controller
         $statusCounts = [
             'all' => Tenant::count(),
             'active' => Tenant::where('status', 'active')->count(),
+            'pending' => Tenant::where('status', 'pending')->count(),
             'prospect' => Tenant::where('status', 'prospect')->count(),
             'suspended' => Tenant::where('status', 'suspended')->count(),
         ];
@@ -201,8 +202,8 @@ class TenantController extends Controller
                     ->each(fn($t) => $t->archive());
             }
 
-            $message = $newStatus === 'active' 
-                ? "Tenant '{$tenant->name}' activé avec succès !" 
+            $message = $newStatus === 'active'
+                ? "Tenant '{$tenant->name}' activé avec succès !"
                 : "Tenant '{$tenant->name}' suspendu avec succès ! (tickets de support archivés)";
 
             return redirect()
@@ -214,6 +215,80 @@ class TenantController extends Controller
                 ->back()
                 ->with('error', 'Erreur lors du changement de statut : ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Valide une demande de démo (tenant en attente) : active le compte
+     * et envoie au prospect le lien de création de mot de passe — la
+     * première fois que son espace devient réellement accessible.
+     */
+    public function validateDemo(Tenant $tenant)
+    {
+        if (!auth()->user()->hasRole('super_admin')) {
+            abort(403, 'Accès non autorisé');
+        }
+
+        if ($tenant->status !== 'pending') {
+            return redirect()->route('central.tenants.index', ['status' => 'pending'])
+                ->with('error', "La commune « {$tenant->name} » n'est pas en attente de validation.");
+        }
+
+        try {
+            $tenant->update([
+                'status' => 'active',
+                // L'essai démarre à la validation, pas à la demande
+                'subscription_starts_at' => now(),
+                'trial_ends_at' => now()->addDays(30),
+            ]);
+
+            $contactName = $tenant->settings['contact_name'] ?? $tenant->name;
+            $token = \Illuminate\Support\Str::random(60);
+
+            \DB::table('password_resets')->updateOrInsert(
+                ['email' => $tenant->email],
+                ['token' => \Illuminate\Support\Facades\Hash::make($token), 'created_at' => now()]
+            );
+
+            try {
+                \Illuminate\Support\Facades\Mail::to($tenant->email)->send(
+                    new \App\Mail\WelcomeProspectMail(
+                        $contactName,
+                        $tenant->email,
+                        $token,
+                        $tenant->slug
+                    )
+                );
+            } catch (\Exception $e) {
+                \Log::error("Email de bienvenue non envoyé ({$tenant->email}) : " . $e->getMessage());
+            }
+
+            return redirect()->route('central.tenants.index', ['status' => 'pending'])
+                ->with('success', "Demande validée — « {$tenant->name} » est active et le prospect a reçu son lien de connexion.");
+        } catch (\Exception $e) {
+            return redirect()->back()
+                ->with('error', 'Erreur lors de la validation : ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Rejette une demande de démo : le tenant reste enregistré (statut
+     * rejected) mais inaccessible — revalidation possible.
+     */
+    public function rejectDemo(Request $request, Tenant $tenant)
+    {
+        if (!auth()->user()->hasRole('super_admin')) {
+            abort(403, 'Accès non autorisé');
+        }
+
+        if ($tenant->status !== 'pending') {
+            return redirect()->route('central.tenants.index', ['status' => 'pending'])
+                ->with('error', "La commune « {$tenant->name} » n'est pas en attente de validation.");
+        }
+
+        $tenant->update(['status' => 'rejected']);
+
+        return redirect()->route('central.tenants.index', ['status' => 'pending'])
+            ->with('success', "Demande de « {$tenant->name} » rejetée.");
     }
 
     public function destroy(Tenant $tenant)

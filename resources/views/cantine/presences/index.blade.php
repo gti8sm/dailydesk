@@ -184,7 +184,7 @@ async function toggleCantinePresence(presenceId, makePresent) {
         });
         window.location.reload();
     } catch (error) {
-        alert('Erreur lors de la modification');
+        window.alertAxiosError(error, 'la modification');
     }
 }
 
@@ -197,7 +197,7 @@ async function createCantinePresence(childId, isPresent) {
         });
         window.location.reload();
     } catch (error) {
-        alert('Erreur lors de l\'enregistrement');
+        window.alertAxiosError(error, 'l\'enregistrement');
     }
 }
 </script>

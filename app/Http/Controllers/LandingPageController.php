@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Tenant;
 use App\Models\Central\SubscriptionPlan;
-use App\Mail\WelcomeProspectMail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
@@ -65,7 +64,10 @@ class LandingPageController extends Controller
                 'postal_code' => $validated['postal_code'] ?? null,
                 'insee_code' => $validated['insee_code'] ?? null,
                 'population' => $validated['population'] ?? null,
-                'status' => 'active',
+                // En attente de validation par le super admin : le tenant
+                // n'est pas activé, aucun email de connexion n'est envoyé
+                // (protection contre les robots et demandes abusives)
+                'status' => 'pending',
                 'subscription_plan' => $plan,
                 'subscription_starts_at' => now(),
                 'subscription_expires_at' => now()->addYear(),
@@ -86,41 +88,26 @@ class LandingPageController extends Controller
 
             $admin = $this->createTenantAdmin($tenant, $validated);
 
-            // Generate password reset token for the prospect
-            $token = Str::random(60);
-            \DB::table('password_resets')->updateOrInsert(
-                ['email' => $validated['email']],
-                ['token' => Hash::make($token), 'created_at' => now()]
-            );
-
             DB::commit();
 
-            // Send welcome email to prospect with password setup link
-            try {
-                Mail::to($validated['email'])->send(new WelcomeProspectMail(
-                    $validated['name'],
-                    $validated['email'],
-                    $token,
-                    $slug
-                ));
-            } catch (\Exception $e) {
-                \Log::error('Erreur envoi email welcome prospect: ' . $e->getMessage());
-            }
+            // Le lien de création de mot de passe et l'email de bienvenue
+            // ne sont envoyés qu'APRÈS validation par le super admin
+            // (voir TenantController::validateDemo).
 
             // Notify super admin
             try {
                 Mail::raw(
-                    "Bonjour,\n\nUne nouvelle demande de démo a été enregistrée :\n\n" .
+                    "Bonjour,\n\nUne nouvelle demande de démo attend votre validation :\n\n" .
                     "Contact : {$validated['name']}\n" .
                     "Email : {$validated['email']}\n" .
                     "Téléphone : {$validated['phone']}\n" .
                     "Adresse : {$validated['address']}\n" .
-                    "Organisation : " . ($validated['organization_name'] ?? 'N/A') . "\n\n" .
-                    "Le tenant a été créé et activé automatiquement.\n" .
-                    "URL : " . url('/' . $slug),
+                    "Organisation : " . ($validated['organization_name'] ?? 'N/A') . "\n" .
+                    "Population : " . ($validated['population'] ?? 'N/A') . "\n\n" .
+                    "Pour la valider ou la rejeter : " . url('/central/tenants?status=pending'),
                     function ($message) use ($validated) {
                         $message->to('simonmaraval@smallwebconcept.fr')
-                            ->subject('Nouvelle demande de démo - ' . ($validated['organization_name'] ?? $validated['name']));
+                            ->subject('Nouvelle demande de démo (à valider) — ' . ($validated['organization_name'] ?? $validated['name']));
                     }
                 );
             } catch (\Exception $e) {
