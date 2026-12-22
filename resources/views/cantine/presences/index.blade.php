@@ -179,7 +179,7 @@ function updateUrl() {
 
 async function toggleCantinePresence(presenceId, makePresent) {
     try {
-        await window.axios.patch(`{{ route('cantine.presences.update', ['__PRESENCE_ID__']) }}`.replace('__PRESENCE_ID__', presenceId), {
+        await window.axios.patch(`{{ route('cantine.presences.update', ['__PRESENCE_ID__'], false) }}`.replace('__PRESENCE_ID__', presenceId), {
             is_present: makePresent
         });
         window.location.reload();
@@ -190,7 +190,7 @@ async function toggleCantinePresence(presenceId, makePresent) {
 
 async function createCantinePresence(childId, isPresent) {
     try {
-        await window.axios.post(`{{ route('cantine.record', ['__CHILD_ID__']) }}`.replace('__CHILD_ID__', childId), {
+        await window.axios.post(`{{ route('cantine.record', ['__CHILD_ID__'], false) }}`.replace('__CHILD_ID__', childId), {
             date: document.getElementById('date-selector').value,
             meal_type: document.getElementById('meal-type-selector').value,
             is_present: isPresent

@@ -21,6 +21,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // Derrière le proxy o2switch (HTTPS terminé par Apache) :
+        // sans cela, route()/url() génèrent des URL http:// qui sont
+        // bloquées en contenu mixte depuis les pages https
+        $middleware->trustProxies(at: '*');
+
         $middleware->alias([
             'log.activity' => LogUserActivity::class,
             'tenancy.slug' => InitializeTenancyBySlug::class,
