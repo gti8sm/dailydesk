@@ -102,11 +102,13 @@ class LoginController extends Controller
             return redirect()->route('login.twofactor');
         }
 
-        // Remember me pour 30 jours si demandé
+        // Rester connecté : le cookie remember (Auth) assure la
+        // ré-authentification silencieuse ; le cookie de session est
+        // en plus étendu à 30 jours pour limiter les ré-authentifications
         $remember = $request->filled('remember');
+
         if ($remember) {
             config(['session.lifetime' => 43200]); // 30 jours en minutes
-            \Cookie::queue('laravel_session', $request->session()->getId(), 43200);
         }
 
         Auth::login($user, $remember);
@@ -114,10 +116,6 @@ class LoginController extends Controller
         $user->update(['last_login_at' => now()]);
 
         $request->session()->regenerate();
-
-        if ($remember) {
-            \Cookie::queue('laravel_session', $request->session()->getId(), 43200);
-        }
 
         // Redirect super admin to central dashboard, tenant users to their tenant dashboard
         if ($user->hasRole('super_admin')) {
@@ -200,6 +198,11 @@ class LoginController extends Controller
 
         $remember = (bool) $request->session()->pull('2fa_remember', false);
         $request->session()->forget('2fa_user_id');
+
+        // Même extension du cookie de session que la connexion classique
+        if ($remember) {
+            config(['session.lifetime' => 43200]); // 30 jours
+        }
 
         Auth::login($user, $remember);
         $user->update(['last_login_at' => now()]);

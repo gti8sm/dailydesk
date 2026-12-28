@@ -174,11 +174,14 @@ class ImpersonationController extends Controller
             tenancy()->end();
         }
         
-        // Reconnecter le super admin
+        // Reconnecter le super admin — remember=true : la sortie
+        // d'impersonation a effacé son cookie « rester connecté »
+        // (logout), on le recrée ici pour ne pas retomber sur une
+        // session de 2 h à chaque cycle d'impersonation
         $superAdmin = \App\Models\User::on('central')->find($tokenData['super_admin_id']);
-        
+
         if ($superAdmin) {
-            Auth::login($superAdmin);
+            Auth::login($superAdmin, true);
             
             return redirect()
                 ->route('central.dashboard')
