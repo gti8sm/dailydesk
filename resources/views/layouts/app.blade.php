@@ -835,17 +835,28 @@
              * login en HTML), avec le statut porté par l'erreur.
              */
             async function request(method, url, data = null) {
+                // Certains hébergements mutualisés (o2switch) réinitialisent
+                // la connexion pour les méthodes PATCH/PUT/DELETE au niveau
+                // transport (le navigateur voit « réseau indisponible ») :
+                // on les envoie en POST avec le spoofing de méthode Laravel
+                // (_method) — validé en production, transparent côté vues.
+                let httpMethod = method;
+                let payload = data;
+
+                if (method === 'PATCH' || method === 'PUT' || method === 'DELETE') {
+                    httpMethod = 'POST';
+                    payload = { ...(data ?? {}), _method: method };
+                }
+
                 const options = {
-                    method,
+                    method: httpMethod,
                     headers: { 'Accept': 'application/json' },
                 };
 
-                if (data !== null || method === 'POST' || method === 'PATCH') {
+                if (payload !== null || httpMethod === 'POST') {
                     options.headers['Content-Type'] = 'application/json';
                     options.headers['X-CSRF-TOKEN'] = csrfToken;
-                    options.body = JSON.stringify(data ?? {});
-                } else if (method !== 'GET') {
-                    options.headers['X-CSRF-TOKEN'] = csrfToken;
+                    options.body = JSON.stringify(payload ?? {});
                 }
 
                 let res;
