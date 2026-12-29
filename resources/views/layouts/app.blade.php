@@ -800,6 +800,19 @@
     @endauth
 
     <main class="@auth py-6 @endauth">
+        @if(session('last_login_info'))
+        <div class="max-w-7xl mx-auto px-2 sm:px-4 lg:px-8 mb-3">
+            <div class="bg-blue-50 border border-blue-200 rounded-lg px-4 py-2.5 text-sm text-blue-800 flex items-start gap-2">
+                <i class="fas fa-shield-halved mt-0.5"></i>
+                <span>
+                    Dernière connexion : <strong>{{ session('last_login_info.date') }}</strong>
+                    @if(session('last_login_info.device'))
+                    — depuis {{ session('last_login_info.device') }}
+                    @endif
+                </span>
+            </div>
+        </div>
+        @endif
         @if(session('success'))
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-4">
             <div class="bg-green-50 border-l-4 border-green-400 p-4">

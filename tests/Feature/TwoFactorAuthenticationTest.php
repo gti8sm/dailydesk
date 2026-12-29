@@ -119,7 +119,9 @@ class TwoFactorAuthenticationTest extends TestCase
             'credential' => 'Password-123!',
         ]);
 
-        Mail::assertNothingSent();
+        // Pas de code 2FA envoyé (l'email « nouvel appareil » est
+        // indépendant et légitime à la première connexion)
+        Mail::assertNotSent(\App\Mail\TwoFactorCodeMail::class);
         $this->assertAuthenticatedAs($this->admin);
     }
 }

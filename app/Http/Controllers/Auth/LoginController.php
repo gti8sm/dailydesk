@@ -113,9 +113,20 @@ class LoginController extends Controller
 
         Auth::login($user, $remember);
 
+        // Suivi des appareils + email « si ce n'était pas vous »
+        // à la première connexion depuis un nouvel appareil
+        $previousLogin = app(\App\Services\LoginDeviceTracker::class)->track($user, $request);
+
         $user->update(['last_login_at' => now()]);
 
         $request->session()->regenerate();
+
+        if ($previousLogin) {
+            $request->session()->flash('last_login_info', [
+                'date' => $previousLogin['date']->locale('fr')->translatedFormat('l d F \l\e Y \à H\hi'),
+                'device' => $previousLogin['device'],
+            ]);
+        }
 
         // Redirect super admin to central dashboard, tenant users to their tenant dashboard
         if ($user->hasRole('super_admin')) {
@@ -205,8 +216,18 @@ class LoginController extends Controller
         }
 
         Auth::login($user, $remember);
+
+        $previousLogin = app(\App\Services\LoginDeviceTracker::class)->track($user, $request);
+
         $user->update(['last_login_at' => now()]);
         $request->session()->regenerate();
+
+        if ($previousLogin) {
+            $request->session()->flash('last_login_info', [
+                'date' => $previousLogin['date']->locale('fr')->translatedFormat('l d F \l\e Y \à H\hi'),
+                'device' => $previousLogin['device'],
+            ]);
+        }
 
         if ($user->hasRole('super_admin')) {
             return redirect()->intended(route('central.dashboard'));
