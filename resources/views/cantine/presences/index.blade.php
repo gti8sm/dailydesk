@@ -45,6 +45,25 @@
         </div>
     </div>
 
+    <!-- Bandeau fermeture (férié / vacances / week-end) -->
+    @if($closure)
+    <div class="mb-4 bg-orange-100 border-l-4 border-orange-500 text-orange-800 px-4 py-3 rounded-lg flex items-center gap-3">
+        <i class="fas fa-calendar-xmark text-xl"></i>
+        <div>
+            <p class="font-semibold">Cantine fermée — {{ $closure->label }}</p>
+            <p class="text-sm">Aucun repas n'est comptabilisé ce jour (du {{ $closure->starts_on->format('d/m/Y') }} au {{ $closure->ends_on->format('d/m/Y') }}).</p>
+        </div>
+    </div>
+    @elseif($isWeekend)
+    <div class="mb-4 bg-gray-100 border-l-4 border-gray-400 text-gray-700 px-4 py-3 rounded-lg flex items-center gap-3">
+        <i class="fas fa-calendar-xmark text-xl"></i>
+        <div>
+            <p class="font-semibold">Week-end — pas de service de cantine</p>
+            <p class="text-sm">Aucun repas n'est comptabilisé ce jour.</p>
+        </div>
+    </div>
+    @endif
+
     <!-- Stats rapides -->
     <div class="mb-4 grid grid-cols-3 gap-3">
         <div class="bg-white shadow rounded-lg p-3 text-center">

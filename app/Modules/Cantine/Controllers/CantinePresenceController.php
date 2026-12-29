@@ -17,7 +17,8 @@ class CantinePresenceController extends Controller
 
         $schoolId = \App\Models\User::getCurrentSchoolId();
 
-        $this->autoGeneratePresences($date, $mealType, $schoolId);
+        app(\App\Modules\Cantine\Services\CantinePresenceService::class)
+            ->generateForDate($date, $mealType, $schoolId);
 
         $presencesQuery = CantinePresence::with(['child.family', 'child.schoolClass', 'recordedBy'])
             ->forDate($date)
@@ -53,38 +54,11 @@ class CantinePresenceController extends Controller
             return $child->schoolClass?->name ?? 'Sans classe';
         });
 
-        return view('cantine.presences.index', compact('presences', 'date', 'mealType', 'groupedChildren', 'presenceByChildId', 'subscribedCount'));
-    }
+        // Bandeau fermeture éventuelle (férié, vacances, décision mairie)
+        $closure = \App\Modules\Cantine\Models\CantineClosure::forDate($date)->first();
+        $isWeekend = \Carbon\Carbon::parse($date)->isWeekend();
 
-    private function autoGeneratePresences($date, $mealType, $schoolId = null)
-    {
-        $query = CantinePresence::forDate($date)->where('meal_type', $mealType);
-        if ($schoolId) {
-            $query->withoutGlobalScope('tenant')
-                ->whereHas('child', fn($q) => $q->where('school_id', $schoolId));
-        }
-        $existingChildIds = $query->pluck('child_id')->toArray();
-
-        $childrenQuery = Child::active()
-            ->where('cantine_subscribed', true)
-            ->whereNotIn('id', $existingChildIds);
-
-        if ($schoolId) {
-            $childrenQuery->withoutGlobalScope('tenant')->where('school_id', $schoolId);
-        }
-
-        $subscribedChildren = $childrenQuery->get();
-
-        foreach ($subscribedChildren as $child) {
-            CantinePresence::create([
-                'child_id' => $child->id,
-                'date' => $date,
-                'meal_type' => $mealType,
-                'is_present' => true,
-                'recorded_by' => auth()->id(),
-                'notes' => null,
-            ]);
-        }
+        return view('cantine.presences.index', compact('presences', 'date', 'mealType', 'groupedChildren', 'presenceByChildId', 'subscribedCount', 'closure', 'isWeekend'));
     }
 
     public function search(Request $request)
